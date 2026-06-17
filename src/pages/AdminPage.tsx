@@ -522,10 +522,9 @@ const AdminPage: React.FC = () => {
           {/* CSV Format hint */}
           <div className="csv-format-hint">
             <span className="csv-format-label">Expected CSV format:</span>
-            <code className="csv-format-code">name,email{'\n'}Ram Sharma,ram@gmail.com{'\n'}Sita Patel,sita@gmail.com</code>
+            <code className="csv-format-code">Timestamp,Full Name,WhatsApp Contact No.,Email,Mandal{'\n'}6/11/2026 17:34:03,Ritesh,9769113234,ritesh@gmail.com,Dahisar</code>
             <span className="csv-format-note">
-              Columns can be in any order. Header row is auto-detected and skipped.
-              Email-only CSVs are also supported.
+              Supports Google Forms format or standard <code>name,email</code> format. Header row is auto-detected and skipped.
             </span>
           </div>
 
