@@ -329,13 +329,6 @@ const AdminPage: React.FC = () => {
 
     setImportResult(result);
     setImporting(false);
-
-    // Clear preview on full success
-    if (result.failed === 0) {
-      setCsvRows([]);
-      setCsvFileName('');
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
   };
 
   const handleClearCSV = () => {
@@ -643,8 +636,8 @@ const AdminPage: React.FC = () => {
                 </button>
               )}
 
-              {importResult && importResult.failed > 0 && (
-                <button className="btn-secondary" onClick={handleClearCSV}>Upload another file</button>
+              {importResult && (
+                <button className="btn-secondary" style={{ marginTop: 16 }} onClick={handleClearCSV}>Upload another file</button>
               )}
             </div>
           )}
