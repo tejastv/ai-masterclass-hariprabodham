@@ -16,6 +16,19 @@ const Navbar: React.FC<NavbarProps> = ({ onLogout }) => {
     if (onLogout) onLogout();
   };
 
+  const [isDropdownOpen, setIsDropdownOpen] = React.useState(false);
+  const dropdownRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   const isOnAdmin = location.pathname === '/admin';
 
   return (
@@ -34,42 +47,66 @@ const Navbar: React.FC<NavbarProps> = ({ onLogout }) => {
 
         {user && (
           <div className="navbar-right">
-            {/* Admin toggle link — only visible to admins */}
-            {role === 'admin' && (
-              <Link
-                to={isOnAdmin ? '/dashboard' : '/admin'}
-                className="admin-nav-link"
-              >
-                {isOnAdmin ? (
-                  <>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                      <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/>
-                      <rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/>
-                      <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/>
-                      <rect x="14" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/>
-                    </svg>
-                    Dashboard
-                  </>
+            <div className="user-profile-menu" ref={dropdownRef}>
+              <div className="user-info" onClick={() => setIsDropdownOpen(!isDropdownOpen)}>
+                {user.photoURL ? (
+                  <img src={user.photoURL} alt={user.displayName || ''} className="user-avatar" />
                 ) : (
-                  <>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" fill="currentColor"/>
-                    </svg>
-                    Admin Panel
-                  </>
+                  <div className="user-avatar-fallback">
+                    {user.displayName?.charAt(0) || 'U'}
+                  </div>
                 )}
-              </Link>
-            )}
+                <span className="user-name">{user.displayName?.split(' ')[0]}</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className={`dropdown-arrow ${isDropdownOpen ? 'open' : ''}`}>
+                  <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              </div>
 
-            <div className="user-info">
-              {user.photoURL && (
-                <img src={user.photoURL} alt={user.displayName || ''} className="user-avatar" />
+              {isDropdownOpen && (
+                <div className="dropdown-menu fade-in-up">
+                  <div className="dropdown-header">
+                    <p className="dropdown-name">{user.displayName}</p>
+                    <p className="dropdown-email">{user.email}</p>
+                  </div>
+                  
+                  <div className="dropdown-divider"></div>
+
+                  {role === 'admin' && (
+                    <Link
+                      to={isOnAdmin ? '/dashboard' : '/admin'}
+                      className="dropdown-item"
+                      onClick={() => setIsDropdownOpen(false)}
+                    >
+                      {isOnAdmin ? (
+                        <>
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                            <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/>
+                            <rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/>
+                            <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/>
+                            <rect x="14" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/>
+                          </svg>
+                          Return to Dashboard
+                        </>
+                      ) : (
+                        <>
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" fill="currentColor"/>
+                          </svg>
+                          Admin Panel
+                        </>
+                      )}
+                    </Link>
+                  )}
+
+                  <button className="dropdown-item text-danger" onClick={handleLogout}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                      <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                    Sign Out
+                  </button>
+                </div>
               )}
-              <span className="user-name">{user.displayName?.split(' ')[0]}</span>
             </div>
-            <button className="btn-secondary logout-btn" onClick={handleLogout}>
-              Sign Out
-            </button>
           </div>
         )}
       </div>
