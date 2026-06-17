@@ -8,9 +8,7 @@ const LoadingScreen: React.FC = () => {
       <div className="bg-orb bg-orb-2" />
       <div className="loading-content">
         <div className="loading-logo">
-          <svg width="36" height="36" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
+          <img src="/logo.png" alt="HariPrabodham Loading" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </div>
         <div className="spinner" />
         <p className="loading-text">Loading your session...</p>

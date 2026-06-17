@@ -17,16 +17,11 @@
 }
 
 .loading-logo {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--orange-500), var(--orange-300));
+  width: 90px;
+  height: 90px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
-  box-shadow: 0 0 40px rgba(255, 101, 0, 0.35);
-  animation: floatOrb 2s ease-in-out infinite;
 }
 
 .loading-text {
