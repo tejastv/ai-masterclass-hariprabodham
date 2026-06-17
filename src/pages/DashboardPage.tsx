@@ -167,36 +167,7 @@ const DashboardPage: React.FC = () => {
           </div>
         )}
 
-        {/* All Sessions */}
-        <div className="all-sessions fade-in-up stagger-3">
-          <h3 className="all-sessions-title">All Sessions</h3>
-          <div className="sessions-list">
-            {SESSIONS.map((s) => {
-              const isPast = s.target.getTime() < Date.now();
-              const isCurrent = seminar.isLive && seminar.currentSession === s.num;
-              return (
-                <div key={s.num} className={`session-row glass-card ${isCurrent ? 'session-row--live' : ''} ${isPast ? 'session-row--past' : ''}`}>
-                  <div className="session-row-num">
-                    {isCurrent ? (
-                      <span className="session-live-dot" />
-                    ) : (
-                      <span className={`session-num-badge ${isPast ? 'past' : ''}`}>{s.num}</span>
-                    )}
-                  </div>
-                  <div className="session-row-info">
-                    <div className="session-row-label">{s.label}</div>
-                    <div className="session-row-detail">{s.date} · {s.time}</div>
-                  </div>
-                  <div className="session-row-status">
-                    {isCurrent && <span className="status-live">LIVE</span>}
-                    {isPast && !isCurrent && <span className="status-past">Ended</span>}
-                    {!isPast && !isCurrent && <span className="status-upcoming">Upcoming</span>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+
       </main>
     </div>
   );
