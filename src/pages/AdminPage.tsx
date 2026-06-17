@@ -10,6 +10,8 @@ import './AdminPage.css';
 interface CsvRow {
   name: string;
   email: string;
+  phone?: string;
+  mandal?: string;
   valid: boolean;
   error?: string;
 }
@@ -208,9 +210,9 @@ const AdminPage: React.FC = () => {
 
     if (lines.length === 0) return [];
 
-    // Detect header row — skip if first row contains "name" or "email" keywords
+    // Detect header row — skip if first row contains common header keywords
     const firstLine = lines[0].toLowerCase();
-    const hasHeader = firstLine.includes('name') || firstLine.includes('email');
+    const hasHeader = firstLine.includes('name') || firstLine.includes('email') || firstLine.includes('timestamp');
     const dataLines = hasHeader ? lines.slice(1) : lines;
 
     return dataLines.map((line): CsvRow => {
@@ -219,24 +221,34 @@ const AdminPage: React.FC = () => {
 
       let name = '';
       let email = '';
+      let phone = '';
+      let mandal = '';
 
-      if (parts.length === 1) {
-        // Only email provided
-        email = parts[0].toLowerCase();
-      } else if (parts.length >= 2) {
-        // Detect which column is email
-        const p0isEmail = EMAIL_RE.test(parts[0]);
-        if (p0isEmail) {
-          email = parts[0].toLowerCase();
+      const emailIndex = parts.findIndex((p) => EMAIL_RE.test(p));
+
+      if (emailIndex !== -1) {
+        email = parts[emailIndex].toLowerCase();
+        
+        // Match specific form: Timestamp, Full Name, WhatsApp Contact No., Email, Mandal
+        if (parts.length >= 5 && emailIndex === 3) {
           name = parts[1];
-        } else {
-          name = parts[0];
-          email = parts[1].toLowerCase();
+          phone = parts[2];
+          mandal = parts[4];
+        } 
+        // Fallback for standard Name, Email
+        else if (emailIndex > 0) {
+          name = parts[emailIndex - 1];
+        } 
+        // Fallback for standard Email, Name
+        else if (emailIndex === 0 && parts.length > 1) {
+          name = parts[1];
         }
+      } else if (parts.length === 1) {
+        email = parts[0].toLowerCase();
       }
 
       const valid = EMAIL_RE.test(email);
-      return { name, email, valid, error: valid ? undefined : `Invalid email: "${email}"` };
+      return { name, email, phone, mandal, valid, error: valid ? undefined : `Invalid email: "${email || parts.join(' ')}"` };
     });
   };
 
@@ -289,13 +301,17 @@ const AdminPage: React.FC = () => {
 
       chunk.forEach((row) => {
         const ref = doc(db, 'registeredUsers', row.email);
-        batch.set(ref, {
+        const data: any = {
           name: row.name,
           email: row.email,
           addedAt: new Date().toISOString(),
           addedBy: user?.email,
           importedViaCSV: true,
-        });
+        };
+        if (row.phone) data.phone = row.phone;
+        if (row.mandal) data.mandal = row.mandal;
+
+        batch.set(ref, data);
       });
 
       try {
