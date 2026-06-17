@@ -7,18 +7,32 @@ interface VideoPlayerProps {
 }
 
 const VideoPlayer: React.FC<VideoPlayerProps> = ({ isLive, streamUrl }) => {
-  // Extract YouTube video/live ID from URL
+  // Extract video ID from URL or handle raw iframe code
   const getEmbedUrl = (url: string): string => {
-    // Handles youtu.be/ID, youtube.com/watch?v=ID, youtube.com/live/ID
-    const patterns = [
+    // If the admin pastes the raw <iframe> code, extract the src URL
+    if (url.includes('<iframe') && url.includes('src=')) {
+      const srcMatch = url.match(/src="([^"]+)"/);
+      if (srcMatch) return srcMatch[1];
+    }
+
+    // Handle Vimeo Event URLs
+    const vimeoEventMatch = url.match(/vimeo\.com\/event\/(\d+)/);
+    if (vimeoEventMatch) {
+      // If they pasted the /embed link directly, use it. Otherwise, add /embed/interaction
+      if (url.includes('/embed')) return url;
+      return `https://vimeo.com/event/${vimeoEventMatch[1]}/embed/interaction`;
+    }
+
+    // Handles YouTube URLs (youtu.be/ID, youtube.com/watch?v=ID, etc.)
+    const ytPatterns = [
       /youtu\.be\/([^?&]+)/,
       /youtube\.com\/watch\?v=([^&]+)/,
       /youtube\.com\/live\/([^?&]+)/,
       /youtube\.com\/embed\/([^?&]+)/,
     ];
-    for (const pattern of patterns) {
+    for (const pattern of ytPatterns) {
       const match = url.match(pattern);
-      if (match) return `https://www.youtube.com/embed/${match[1]}?autoplay=1&mute=0&rel=0&modestbranding=1`;
+      if (match) return `https://www.youtube.com/embed/${match[1]}?autoplay=1&mute=0&rel=0&modestbranding=1&controls=0&disablekb=1`;
     }
     return url; // fallback: use as-is
   };
@@ -79,7 +93,8 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ isLive, streamUrl }) => {
         <iframe
           src={embedUrl}
           title="Hariprabodham AI Training - Live Session"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allow="autoplay; fullscreen; picture-in-picture; encrypted-media; web-share"
+          referrerPolicy="strict-origin-when-cross-origin"
           allowFullScreen
           className="video-iframe"
         />
