@@ -23,10 +23,8 @@ const Navbar: React.FC<NavbarProps> = ({ onLogout }) => {
       <div className="navbar-inner">
         {/* Brand → always goes to dashboard */}
         <Link to="/dashboard" className="navbar-brand">
-          <div className="brand-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
+          <div className="brand-icon" style={{ background: 'transparent', padding: 0 }}>
+            <img src="/logo.png" alt="HariPrabodham" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
           </div>
           <div className="brand-text">
             <span className="brand-name">HariPrabodham</span>

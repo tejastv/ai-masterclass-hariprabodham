@@ -38,10 +38,8 @@ const LandingPage: React.FC = () => {
         </div>
 
         <div className="hero-logo fade-in-up stagger-1">
-          <div className="hero-logo-ring">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
+          <div className="hero-logo-ring" style={{ padding: 0, overflow: 'hidden', border: 'none', background: 'transparent' }}>
+            <img src="/logo.png" alt="HariPrabodham Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           </div>
         </div>
 
