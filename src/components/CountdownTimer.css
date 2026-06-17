@@ -1,0 +1,123 @@
+.countdown-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.countdown-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.countdown-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--orange-500);
+  border-radius: 50%;
+  display: inline-block;
+  animation: livePulse 2s ease-in-out infinite;
+}
+
+.countdown-grid {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.countdown-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+}
+
+.countdown-unit:not(:last-child)::after {
+  content: ':';
+  position: absolute;
+  right: -8px;
+  top: 8px;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--orange-500);
+  opacity: 0.6;
+}
+
+.countdown-value {
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--border-orange);
+  border-radius: var(--radius-md);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 20px rgba(255, 101, 0, 0.1);
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.countdown-value::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255,101,0,0.05) 0%, transparent 100%);
+}
+
+.countdown-unit-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 600;
+}
+
+.countdown-expired {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--live-red);
+  padding: 12px 24px;
+  background: rgba(255, 59, 59, 0.1);
+  border: 1px solid rgba(255, 59, 59, 0.3);
+  border-radius: var(--radius-full);
+}
+
+.live-dot {
+  width: 10px;
+  height: 10px;
+  background: var(--live-red);
+  border-radius: 50%;
+  display: inline-block;
+  animation: livePulse 1s ease-in-out infinite;
+}
+
+@media (max-width: 480px) {
+  .countdown-value {
+    width: 58px;
+    height: 58px;
+    font-size: 24px;
+  }
+  .countdown-grid {
+    gap: 8px;
+  }
+  .countdown-unit:not(:last-child)::after {
+    font-size: 22px;
+    right: -6px;
+    top: 6px;
+  }
+}

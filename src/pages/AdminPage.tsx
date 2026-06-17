@@ -1,0 +1,692 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { doc, getDoc, setDoc, writeBatch } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { useAuth } from '../contexts/AuthContext';
+import { useSessionGuard } from '../hooks/useSessionGuard';
+import Navbar from '../components/Navbar';
+import KickedOutScreen from '../components/KickedOutScreen';
+import './AdminPage.css';
+
+interface CsvRow {
+  name: string;
+  email: string;
+  valid: boolean;
+  error?: string;
+}
+
+interface ImportResult {
+  success: number;
+  failed: number;
+  errors: string[];
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const AdminPage: React.FC = () => {
+  const { user, signInWithGoogle } = useAuth();
+  const { kicked } = useSessionGuard();
+
+  // Broadcast state
+  const [isLive, setIsLive] = useState(false);
+  const [streamUrl, setStreamUrl] = useState('');
+  const [currentSession, setCurrentSession] = useState(1);
+  const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [toggleSaving, setToggleSaving] = useState(false);
+
+  // Load current seminar status from Firestore once on mount
+  useEffect(() => {
+    const loadStatus = async () => {
+      try {
+        const snap = await getDoc(doc(db, 'seminar', 'status'));
+        if (snap.exists()) {
+          const data = snap.data();
+          setIsLive(data.isLive ?? false);
+          setStreamUrl(data.streamUrl ?? '');
+          setCurrentSession(data.currentSession ?? 1);
+          setMessage(data.message ?? '');
+        }
+      } catch (err) {
+        console.error('[Admin] Failed to load seminar status:', err);
+      } finally {
+        setStatusLoading(false);
+      }
+    };
+    loadStatus();
+  }, []);
+
+  // Single add participant
+  const [newEmail, setNewEmail] = useState('');
+  const [newName, setNewName] = useState('');
+  const [addingUser, setAddingUser] = useState(false);
+  const [addUserMsg, setAddUserMsg] = useState('');
+
+  // Add admin
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminName, setAdminName] = useState('');
+  const [addingAdmin, setAddingAdmin] = useState(false);
+  const [addAdminMsg, setAddAdminMsg] = useState('');
+
+  // CSV bulk import
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [csvRows, setCsvRows] = useState<CsvRow[]>([]);
+  const [csvFileName, setCsvFileName] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState(0);
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+
+  // ─── Handlers ────────────────────────────────────────────────
+
+  // Toggle saves isLive instantly to Firestore on click
+  const handleToggleLive = async () => {
+    const newValue = !isLive;
+    setIsLive(newValue);
+    setToggleSaving(true);
+    try {
+      await setDoc(doc(db, 'seminar', 'status'), {
+        isLive: newValue,
+        streamUrl,
+        currentSession,
+        message,
+        updatedAt: new Date().toISOString(),
+        updatedBy: user?.email,
+      }, { merge: true });
+      console.log('[Admin] ✅ isLive toggled to:', newValue);
+    } catch (err: unknown) {
+      const error = err as { code?: string; message?: string };
+      console.error('[Admin] ❌ Toggle save failed:', error.code, error.message);
+      // Revert local state if save fails
+      setIsLive(!newValue);
+      if (error.code === 'permission-denied') {
+        alert('❌ Permission Denied — Update your Firestore Rules for the seminar collection.');
+      }
+    } finally {
+      setToggleSaving(false);
+    }
+  };
+
+  const handleSaveStatus = async () => {
+    setSaving(true);
+    setSaved(false);
+
+    const payload = {
+      isLive,
+      streamUrl,
+      currentSession,
+      message,
+      updatedAt: new Date().toISOString(),
+      updatedBy: user?.email,
+    };
+
+    console.log('[Admin] Attempting to write seminar/status:', payload);
+    console.log('[Admin] Current user email:', user?.email);
+    console.log('[Admin] User UID:', user?.uid);
+
+    try {
+      await setDoc(doc(db, 'seminar', 'status'), payload);
+      console.log('[Admin] ✅ seminar/status saved successfully');
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err: unknown) {
+      const error = err as { code?: string; message?: string };
+      console.error('[Admin] ❌ Failed to save seminar/status');
+      console.error('[Admin] Error code:', error.code);
+      console.error('[Admin] Error message:', error.message);
+
+      if (error.code === 'permission-denied') {
+        alert(
+          '❌ Permission Denied\n\n' +
+          'Your account does not have write access to Firestore.\n\n' +
+          'Fix: Go to Firebase Console → Firestore → Rules and add:\n\n' +
+          'match /seminar/{doc} {\n' +
+          '  allow read: if request.auth != null;\n' +
+          '  allow write: if request.auth != null\n' +
+          '    && exists(/databases/$(database)/documents/admins/$(request.auth.token.email));\n' +
+          '}'
+        );
+      } else {
+        alert(`Failed to save: ${error.message || 'Unknown error'}`);
+      }
+    }
+    setSaving(false);
+  };
+
+  const handleAddUser = async () => {
+    if (!newEmail.trim()) return;
+    setAddingUser(true);
+    setAddUserMsg('');
+    try {
+      const email = newEmail.trim().toLowerCase();
+      await setDoc(doc(db, 'registeredUsers', email), {
+        name: newName.trim(),
+        email,
+        addedAt: new Date().toISOString(),
+        addedBy: user?.email,
+      });
+      setAddUserMsg(`✓ ${email} added successfully`);
+      setNewEmail('');
+      setNewName('');
+    } catch (err) {
+      console.error(err);
+      setAddUserMsg('✗ Failed to add user.');
+    }
+    setAddingUser(false);
+  };
+
+  const handleAddAdmin = async () => {
+    if (!adminEmail.trim()) return;
+    setAddingAdmin(true);
+    setAddAdminMsg('');
+    try {
+      const email = adminEmail.trim().toLowerCase();
+      await setDoc(doc(db, 'admins', email), {
+        name: adminName.trim(),
+        email,
+        addedAt: new Date().toISOString(),
+        addedBy: user?.email,
+      });
+      setAddAdminMsg(`✓ ${email} added as admin`);
+      setAdminEmail('');
+      setAdminName('');
+    } catch (err) {
+      console.error(err);
+      setAddAdminMsg('✗ Failed to add admin. Check Firestore rules.');
+    }
+    setAddingAdmin(false);
+  };
+
+  // ─── CSV Parsing ─────────────────────────────────────────────
+
+  const parseCSV = (text: string): CsvRow[] => {
+    const lines = text
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    if (lines.length === 0) return [];
+
+    // Detect header row — skip if first row contains "name" or "email" keywords
+    const firstLine = lines[0].toLowerCase();
+    const hasHeader = firstLine.includes('name') || firstLine.includes('email');
+    const dataLines = hasHeader ? lines.slice(1) : lines;
+
+    return dataLines.map((line): CsvRow => {
+      // Support comma, semicolon, or tab delimited
+      const parts = line.split(/[,;\t]/).map((p) => p.trim().replace(/^["']|["']$/g, ''));
+
+      let name = '';
+      let email = '';
+
+      if (parts.length === 1) {
+        // Only email provided
+        email = parts[0].toLowerCase();
+      } else if (parts.length >= 2) {
+        // Detect which column is email
+        const p0isEmail = EMAIL_RE.test(parts[0]);
+        if (p0isEmail) {
+          email = parts[0].toLowerCase();
+          name = parts[1];
+        } else {
+          name = parts[0];
+          email = parts[1].toLowerCase();
+        }
+      }
+
+      const valid = EMAIL_RE.test(email);
+      return { name, email, valid, error: valid ? undefined : `Invalid email: "${email}"` };
+    });
+  };
+
+  const handleFile = (file: File) => {
+    if (!file.name.endsWith('.csv') && file.type !== 'text/csv') {
+      alert('Please upload a .csv file');
+      return;
+    }
+    setCsvFileName(file.name);
+    setImportResult(null);
+    setImportProgress(0);
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = e.target?.result as string;
+      const rows = parseCSV(text);
+      setCsvRows(rows);
+    };
+    reader.readAsText(file);
+  };
+
+  const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) handleFile(file);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) handleFile(file);
+  };
+
+  // ─── Bulk Import ─────────────────────────────────────────────
+
+  const handleBulkImport = async () => {
+    const validRows = csvRows.filter((r) => r.valid);
+    if (validRows.length === 0) return;
+
+    setImporting(true);
+    setImportProgress(0);
+    setImportResult(null);
+
+    const result: ImportResult = { success: 0, failed: 0, errors: [] };
+    const BATCH_SIZE = 400; // Firestore max is 500, stay safe
+
+    for (let i = 0; i < validRows.length; i += BATCH_SIZE) {
+      const chunk = validRows.slice(i, i + BATCH_SIZE);
+      const batch = writeBatch(db);
+
+      chunk.forEach((row) => {
+        const ref = doc(db, 'registeredUsers', row.email);
+        batch.set(ref, {
+          name: row.name,
+          email: row.email,
+          addedAt: new Date().toISOString(),
+          addedBy: user?.email,
+          importedViaCSV: true,
+        });
+      });
+
+      try {
+        await batch.commit();
+        result.success += chunk.length;
+      } catch (err: unknown) {
+        result.failed += chunk.length;
+        const msg = err instanceof Error ? err.message : String(err);
+        result.errors.push(`Batch ${Math.floor(i / BATCH_SIZE) + 1}: ${msg}`);
+        console.error('Batch failed:', err);
+      }
+
+      setImportProgress(Math.round(((i + chunk.length) / validRows.length) * 100));
+    }
+
+    setImportResult(result);
+    setImporting(false);
+
+    // Clear preview on full success
+    if (result.failed === 0) {
+      setCsvRows([]);
+      setCsvFileName('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleClearCSV = () => {
+    setCsvRows([]);
+    setCsvFileName('');
+    setImportResult(null);
+    setImportProgress(0);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const validCount = csvRows.filter((r) => r.valid).length;
+  const invalidCount = csvRows.filter((r) => !r.valid).length;
+
+  // ─── Render ───────────────────────────────────────────────────
+
+  // If kicked by another device sign-in, show the kicked screen
+  if (kicked) {
+    return <KickedOutScreen onSignInAgain={signInWithGoogle} />;
+  }
+
+  return (
+    <div className="admin-page">
+      <div className="bg-orb bg-orb-1" />
+      <Navbar />
+
+      <main className="admin-main">
+        <div className="admin-header fade-in-up">
+          <div className="admin-badge">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" fill="currentColor"/>
+            </svg>
+            Admin Panel
+          </div>
+          <h1 className="admin-title">
+            Seminar <span className="gradient-text">Control Centre</span>
+          </h1>
+          <p className="admin-sub">Manage live sessions and participant access</p>
+        </div>
+
+        {/* ── Broadcast Control ── */}
+        <div className="admin-card glass-card fade-in-up stagger-1" style={{ position: 'relative' }}>
+          {/* Loading overlay while fetching current status */}
+          {statusLoading && (
+            <div className="status-loading-overlay">
+              <div className="spinner" style={{ width: 22, height: 22, borderWidth: 2 }} />
+              <span>Loading current session status...</span>
+            </div>
+          )}
+          <div className="admin-card-header">
+            <div className="admin-card-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2"/>
+                <path d="M9.5 8.5L16 12L9.5 15.5V8.5Z" fill="currentColor"/>
+              </svg>
+            </div>
+            <div>
+              <h2 className="admin-card-title">Broadcast Control</h2>
+              <p className="admin-card-desc">Toggle live status and set stream URL</p>
+            </div>
+          </div>
+
+          <div className="control-row">
+            <div className="control-label-group">
+              <span className="control-label">Session Status</span>
+              <span className="control-desc">
+                {toggleSaving
+                  ? 'Saving...'
+                  : isLive
+                  ? '🔴 Session is LIVE — participants can see the stream'
+                  : '⚫ Session is offline'}
+              </span>
+            </div>
+            <button
+              className={`toggle-btn ${isLive ? 'toggle-btn--live' : ''} ${toggleSaving ? 'toggle-btn--saving' : ''}`}
+              onClick={handleToggleLive}
+              disabled={toggleSaving}
+              title={isLive ? 'Click to go offline' : 'Click to go live'}
+            >
+              <span className="toggle-knob" />
+            </button>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Current Session</label>
+            <div className="session-selector">
+              {[1, 2, 3].map((n) => (
+                <button key={n} className={`session-btn ${currentSession === n ? 'session-btn--active' : ''}`} onClick={() => setCurrentSession(n)}>
+                  Session {n.toString().padStart(2, '0')}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">YouTube Live URL</label>
+            <input type="text" className="form-input" placeholder="https://www.youtube.com/live/XXXXXXXX or youtu.be/XXXXXXXX" value={streamUrl} onChange={(e) => setStreamUrl(e.target.value)} />
+            <span className="form-hint">Paste any YouTube Live or video URL — the embed is auto-generated</span>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Broadcast Message <span className="optional">(optional)</span></label>
+            <input type="text" className="form-input" placeholder="e.g. Session starting in 5 minutes!" value={message} onChange={(e) => setMessage(e.target.value)} />
+          </div>
+
+          <button className={`btn-primary save-btn ${saved ? 'save-btn--saved' : ''}`} onClick={handleSaveStatus} disabled={saving}>
+            {saving ? (
+              <div className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} />
+            ) : saved ? (
+              <>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                Saved!
+              </>
+            ) : (
+              <>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                  <path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z" stroke="currentColor" strokeWidth="2"/>
+                  <polyline points="17 21 17 13 7 13 7 21" stroke="currentColor" strokeWidth="2"/>
+                  <polyline points="7 3 7 8 15 8" stroke="currentColor" strokeWidth="2"/>
+                </svg>
+                Push Live Status
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* ── Add Single Participant ── */}
+        <div className="admin-card glass-card fade-in-up stagger-2">
+          <div className="admin-card-header">
+            <div className="admin-card-icon admin-card-icon--green">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="currentColor" strokeWidth="2"/>
+                <circle cx="9" cy="7" r="4" stroke="currentColor" strokeWidth="2"/>
+                <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+              </svg>
+            </div>
+            <div>
+              <h2 className="admin-card-title">Add Single Participant</h2>
+              <p className="admin-card-desc">Quickly add one Gmail from Google Form submissions</p>
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div className="form-group" style={{ flex: 1 }}>
+              <label className="form-label">Full Name</label>
+              <input type="text" className="form-input" placeholder="Participant name" value={newName} onChange={(e) => setNewName(e.target.value)} />
+            </div>
+            <div className="form-group" style={{ flex: 2 }}>
+              <label className="form-label">Gmail Address</label>
+              <input type="email" className="form-input" placeholder="participant@gmail.com" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddUser()} />
+            </div>
+          </div>
+
+          {addUserMsg && (
+            <div className={`add-user-msg ${addUserMsg.startsWith('✓') ? 'add-user-msg--success' : 'add-user-msg--error'}`}>
+              {addUserMsg}
+            </div>
+          )}
+
+          <button className="btn-primary" onClick={handleAddUser} disabled={addingUser || !newEmail.trim()}>
+            {addingUser ? <div className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} /> : (
+              <><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/></svg>Add Participant</>
+            )}
+          </button>
+        </div>
+
+        {/* ── CSV Bulk Import ── */}
+        <div className="admin-card glass-card fade-in-up stagger-3">
+          <div className="admin-card-header">
+            <div className="admin-card-icon admin-card-icon--blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke="currentColor" strokeWidth="2"/>
+                <polyline points="14 2 14 8 20 8" stroke="currentColor" strokeWidth="2"/>
+                <line x1="16" y1="13" x2="8" y2="13" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                <line x1="16" y1="17" x2="8" y2="17" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                <polyline points="10 9 9 9 8 9" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+              </svg>
+            </div>
+            <div>
+              <h2 className="admin-card-title">Bulk CSV Import</h2>
+              <p className="admin-card-desc">Upload a CSV file from Google Form responses — import hundreds at once</p>
+            </div>
+          </div>
+
+          {/* CSV Format hint */}
+          <div className="csv-format-hint">
+            <span className="csv-format-label">Expected CSV format:</span>
+            <code className="csv-format-code">name,email{'\n'}Ram Sharma,ram@gmail.com{'\n'}Sita Patel,sita@gmail.com</code>
+            <span className="csv-format-note">
+              Columns can be in any order. Header row is auto-detected and skipped.
+              Email-only CSVs are also supported.
+            </span>
+          </div>
+
+          {/* Drop zone */}
+          {csvRows.length === 0 && (
+            <div
+              className={`csv-dropzone ${dragOver ? 'csv-dropzone--active' : ''}`}
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={handleFileInput} style={{ display: 'none' }} />
+              <div className="dropzone-icon">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                  <polyline points="17 8 12 3 7 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                  <line x1="12" y1="3" x2="12" y2="15" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
+              </div>
+              <p className="dropzone-title">Drop your CSV file here</p>
+              <p className="dropzone-sub">or click to browse · .csv files only</p>
+            </div>
+          )}
+
+          {/* Preview table */}
+          {csvRows.length > 0 && (
+            <div className="csv-preview">
+              <div className="csv-preview-header">
+                <div className="csv-preview-stats">
+                  <span className="csv-file-name">📄 {csvFileName}</span>
+                  <span className="csv-stat csv-stat--total">{csvRows.length} rows</span>
+                  <span className="csv-stat csv-stat--valid">✓ {validCount} valid</span>
+                  {invalidCount > 0 && <span className="csv-stat csv-stat--invalid">✗ {invalidCount} invalid</span>}
+                </div>
+                <button className="csv-clear-btn" onClick={handleClearCSV}>Clear</button>
+              </div>
+
+              <div className="csv-table-wrap">
+                <table className="csv-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {csvRows.slice(0, 50).map((row, i) => (
+                      <tr key={i} className={row.valid ? '' : 'csv-row--invalid'}>
+                        <td className="csv-td-num">{i + 1}</td>
+                        <td>{row.name || <span className="csv-empty">—</span>}</td>
+                        <td className="csv-td-email">{row.email}</td>
+                        <td>
+                          {row.valid
+                            ? <span className="csv-valid-badge">✓ Valid</span>
+                            : <span className="csv-invalid-badge">✗ {row.error}</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {csvRows.length > 50 && (
+                  <div className="csv-table-overflow">
+                    + {csvRows.length - 50} more rows not shown in preview
+                  </div>
+                )}
+              </div>
+
+              {/* Progress bar */}
+              {importing && (
+                <div className="import-progress">
+                  <div className="progress-label">
+                    <span>Importing...</span>
+                    <span>{importProgress}%</span>
+                  </div>
+                  <div className="progress-bar">
+                    <div className="progress-fill" style={{ width: `${importProgress}%` }} />
+                  </div>
+                </div>
+              )}
+
+              {/* Result */}
+              {importResult && (
+                <div className={`import-result ${importResult.failed === 0 ? 'import-result--success' : 'import-result--partial'}`}>
+                  <div className="import-result-row">
+                    <span>✓ {importResult.success} participants imported successfully</span>
+                    {importResult.failed > 0 && <span>✗ {importResult.failed} failed</span>}
+                  </div>
+                  {importResult.errors.map((e, i) => (
+                    <div key={i} className="import-result-error">{e}</div>
+                  ))}
+                </div>
+              )}
+
+              {/* Import button */}
+              {!importResult && (
+                <button
+                  className="btn-primary"
+                  onClick={handleBulkImport}
+                  disabled={importing || validCount === 0}
+                >
+                  {importing ? (
+                    <><div className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} />Importing {validCount} participants...</>
+                  ) : (
+                    <>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                        <polyline points="17 8 12 3 7 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                        <line x1="12" y1="3" x2="12" y2="15" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                      </svg>
+                      Import {validCount} Participants to Firestore
+                    </>
+                  )}
+                </button>
+              )}
+
+              {importResult && importResult.failed > 0 && (
+                <button className="btn-secondary" onClick={handleClearCSV}>Upload another file</button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* ── Manage Admins ── */}
+        <div className="admin-card glass-card fade-in-up stagger-4">
+          <div className="admin-card-header">
+            <div className="admin-card-icon admin-card-icon--purple">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" fill="currentColor"/>
+              </svg>
+            </div>
+            <div>
+              <h2 className="admin-card-title">Manage Admins</h2>
+              <p className="admin-card-desc">Add admin accounts — stored in Firestore, no code changes needed</p>
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div className="form-group" style={{ flex: 1 }}>
+              <label className="form-label">Full Name</label>
+              <input type="text" className="form-input" placeholder="Admin name" value={adminName} onChange={(e) => setAdminName(e.target.value)} />
+            </div>
+            <div className="form-group" style={{ flex: 2 }}>
+              <label className="form-label">Admin Gmail</label>
+              <input type="email" className="form-input" placeholder="admin@gmail.com" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddAdmin()} />
+            </div>
+          </div>
+
+          {addAdminMsg && (
+            <div className={`add-user-msg ${addAdminMsg.startsWith('✓') ? 'add-user-msg--success' : 'add-user-msg--error'}`}>
+              {addAdminMsg}
+            </div>
+          )}
+
+          <button className="btn-primary" onClick={handleAddAdmin} disabled={addingAdmin || !adminEmail.trim()}>
+            {addingAdmin ? <div className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} /> : (
+              <><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/></svg>Add Admin</>
+            )}
+          </button>
+
+          <div className="import-hint glass-card">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2"/>
+              <path d="M12 8v4M12 16h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+            </svg>
+            <span>
+              Admins are stored in Firestore under <strong>admins/&#123;email&#125;</strong>.
+              The first admin must be added manually via Firebase Console. After that,
+              admins can be added from here.
+            </span>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default AdminPage;

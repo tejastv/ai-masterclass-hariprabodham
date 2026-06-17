@@ -1,0 +1,121 @@
+.kicked-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-primary);
+  position: relative;
+  overflow: hidden;
+  padding: 24px;
+}
+
+.kicked-card {
+  width: 100%;
+  max-width: 480px;
+  padding: 44px 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  text-align: center;
+  position: relative;
+  z-index: 1;
+  border-color: rgba(255, 59, 59, 0.25) !important;
+  box-shadow: 0 0 60px rgba(255, 59, 59, 0.08);
+}
+
+/* Icon */
+.kicked-icon {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: rgba(255, 59, 59, 0.08);
+  border: 1px solid rgba(255, 59, 59, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--live-red);
+  animation: floatOrb 3s ease-in-out infinite;
+  position: relative;
+}
+
+.kicked-icon::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 59, 59, 0.15);
+  animation: ringPulse 3s ease-in-out infinite;
+}
+
+.kicked-icon::after {
+  content: '';
+  position: absolute;
+  inset: -18px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 59, 59, 0.06);
+  animation: ringPulse 3s ease-in-out infinite 1s;
+}
+
+/* Text */
+.kicked-title {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.kicked-subtitle {
+  font-size: 15px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+  max-width: 360px;
+}
+
+.kicked-subtitle strong {
+  color: var(--live-red);
+}
+
+/* Info box */
+.kicked-info {
+  width: 100%;
+  padding: 14px 18px;
+  background: rgba(255, 179, 71, 0.06);
+  border: 1px solid rgba(255, 179, 71, 0.2);
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+
+.kicked-info-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.kicked-info-row svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--orange-300);
+}
+
+/* Actions */
+.kicked-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.kicked-actions .btn-primary {
+  width: 100%;
+}
+
+.kicked-note {
+  font-size: 12px;
+  color: var(--text-muted);
+}
