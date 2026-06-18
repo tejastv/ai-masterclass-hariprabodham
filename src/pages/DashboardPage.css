@@ -56,6 +56,34 @@
   border-radius: 50%;
   animation: livePulse 3s ease-in-out infinite;
 }
+/* Announcement Banner */
+.announcement-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 24px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.1), rgba(125, 211, 252, 0.05));
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: var(--radius-md);
+  margin-bottom: 20px;
+}
+
+.announcement-icon-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  border-radius: 50%;
+}
+
+.announcement-text {
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: #e0f2fe;
+}
 
 /* Live Banner */
 .live-banner {
