@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { useSessionGuard } from '../hooks/useSessionGuard';
@@ -87,6 +87,29 @@ const DashboardPage: React.FC = () => {
     return unsub;
   }, []);
 
+  // Log attendance for the current session
+  useEffect(() => {
+    if (user?.email && seminar.currentSession) {
+      const logAttendance = async () => {
+        try {
+          await setDoc(
+            doc(db, 'attendance', `session_${seminar.currentSession}`, 'attendees', user.email!.toLowerCase()),
+            {
+              name: user.displayName || 'Unknown',
+              email: user.email!.toLowerCase(),
+              timestamp: serverTimestamp(),
+            },
+            { merge: true }
+          );
+          console.log(`[Dashboard] Attendance logged for session ${seminar.currentSession}`);
+        } catch (err) {
+          console.error('[Dashboard] Failed to log attendance (check Firestore rules):', err);
+        }
+      };
+      logAttendance();
+    }
+  }, [user, seminar.currentSession]);
+
   // If kicked by another device sign-in, show the kicked screen
   if (kicked) {
     return <KickedOutScreen onSignInAgain={signInWithGoogle} />;
@@ -120,8 +143,9 @@ const DashboardPage: React.FC = () => {
         {seminar.message && (
           <div className="announcement-banner fade-in-up">
             <div className="announcement-icon-wrapper">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
               </svg>
             </div>
             <span className="announcement-text">{seminar.message}</span>

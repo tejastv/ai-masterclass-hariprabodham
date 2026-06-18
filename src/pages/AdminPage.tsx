@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { doc, getDoc, setDoc, writeBatch, collection, getCountFromServer } from 'firebase/firestore';
+import { doc, getDoc, setDoc, writeBatch, collection, getCountFromServer, getDocs } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { useSessionGuard } from '../hooks/useSessionGuard';
@@ -98,6 +98,51 @@ const AdminPage: React.FC = () => {
     loadParticipantCount();
   }, []);
 
+  // Session Attendance stats
+  const [attendanceCount, setAttendanceCount] = useState<number | null>(null);
+  const [exportingCsv, setExportingCsv] = useState(false);
+
+  // Live online users
+  const [onlineUsersCount, setOnlineUsersCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    const fetchOnlineCount = async () => {
+      try {
+        const coll = collection(db, 'activeSessions');
+        const snapshot = await getCountFromServer(coll);
+        setOnlineUsersCount(snapshot.data().count);
+      } catch (err) {
+        console.error('[Admin] Failed to fetch online users count:', err);
+      }
+    };
+    
+    // Fetch immediately
+    fetchOnlineCount();
+
+    // Fetch every 15 seconds
+    const interval = setInterval(fetchOnlineCount, 15000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const loadAttendanceCount = async () => {
+      setAttendanceCount(null);
+      try {
+        const coll = collection(db, 'attendance', `session_${currentSession}`, 'attendees');
+        const snapshot = await getCountFromServer(coll);
+        setAttendanceCount(snapshot.data().count);
+      } catch (err: any) {
+        console.error(`[Admin] Failed to load attendance count for session ${currentSession}:`, err);
+        if (err.code === 'permission-denied') {
+          setAttendanceCount(-1);
+        } else {
+          setAttendanceCount(-2);
+        }
+      }
+    };
+    loadAttendanceCount();
+  }, [currentSession]);
+
   // Single add participant
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
@@ -190,6 +235,39 @@ const AdminPage: React.FC = () => {
       if (error.code === 'permission-denied') {
         alert('❌ Permission Denied');
       }
+    }
+  };
+
+  const handleExportAttendance = async () => {
+    setExportingCsv(true);
+    try {
+      const coll = collection(db, 'attendance', `session_${currentSession}`, 'attendees');
+      const snapshot = await getDocs(coll);
+      
+      let csvContent = "Name,Email,Timestamp\n";
+      snapshot.forEach(docSnap => {
+        const data = docSnap.data();
+        const dateStr = data.timestamp ? data.timestamp.toDate().toLocaleString() : 'N/A';
+        // Escape quotes and commas
+        const name = `"${(data.name || '').replace(/"/g, '""')}"`;
+        const email = `"${(data.email || '').replace(/"/g, '""')}"`;
+        csvContent += `${name},${email},"${dateStr}"\n`;
+      });
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", `attendance_session_${currentSession}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+    } catch (err: any) {
+      console.error('Failed to export attendance:', err);
+      alert('Failed to export CSV: ' + err.message);
+    } finally {
+      setExportingCsv(false);
     }
   };
 
@@ -404,7 +482,7 @@ const AdminPage: React.FC = () => {
           </h1>
           <p className="admin-sub">Manage live sessions and participant access</p>
           
-          <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'center' }}>
+          <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'center', gap: '16px', flexWrap: 'wrap' }}>
             <div className="admin-badge" style={{ padding: '10px 20px', fontSize: '0.95rem', background: 'var(--bg-glass)', border: '1px solid var(--border-subtle)', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{ marginRight: '8px', color: 'var(--accent-1)' }}>
                 <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zm14 10v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
@@ -412,6 +490,14 @@ const AdminPage: React.FC = () => {
               <span style={{ color: 'var(--text-muted)' }}>Registered Participants: </span>
               <strong style={{ color: participantCount && participantCount < 0 ? 'var(--error-text, #ff6b6b)' : 'var(--text-primary)', marginLeft: '6px', fontSize: '1.05rem' }}>
                 {participantCount === -1 ? 'Permission Denied (Update Rules)' : participantCount === -2 ? 'Error loading' : participantCount !== null ? participantCount.toLocaleString() : '...'}
+              </strong>
+            </div>
+
+            <div className="admin-badge" style={{ padding: '10px 20px', fontSize: '0.95rem', background: 'var(--bg-glass)', border: '1px solid rgba(16, 185, 129, 0.3)', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
+              <span style={{ display: 'inline-block', width: '8px', height: '8px', background: '#10b981', borderRadius: '50%', marginRight: '8px', boxShadow: '0 0 8px rgba(16,185,129,0.5)', animation: 'livePulse 3s ease-in-out infinite' }}></span>
+              <span style={{ color: 'var(--text-muted)' }}>Currently Online: </span>
+              <strong style={{ color: '#10b981', marginLeft: '6px', fontSize: '1.05rem' }}>
+                {onlineUsersCount !== null ? onlineUsersCount.toLocaleString() : '...'}
               </strong>
             </div>
           </div>
@@ -518,6 +604,43 @@ const AdminPage: React.FC = () => {
                   <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
                 </svg>
                 Broadcast Message
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* ── Attendance Tracker ── */}
+        <div className="admin-card glass-card fade-in-up stagger-2" style={{ marginBottom: '32px' }}>
+          <div className="admin-card-header" style={{ marginBottom: '0' }}>
+            <div className="admin-card-icon" style={{ color: 'var(--accent-1)', background: 'rgba(56, 189, 248, 0.15)' }}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <circle cx="9" cy="7" r="4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </div>
+            <div style={{ flex: 1 }}>
+              <h2 className="admin-card-title">Live Attendance: Session {currentSession}</h2>
+              <p className="admin-card-desc">Track real-time sign-ins and export data</p>
+            </div>
+            
+            <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'center' }}>
+              <strong style={{ fontSize: '1.5rem', lineHeight: '1', color: attendanceCount && attendanceCount < 0 ? 'var(--error-text, #ff6b6b)' : 'var(--text-primary)' }}>
+                {attendanceCount === -1 ? 'Rules Error' : attendanceCount === -2 ? 'Error' : attendanceCount !== null ? attendanceCount.toLocaleString() : '...'}
+              </strong>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '4px' }}>Attendees</div>
+            </div>
+          </div>
+
+          <button className="btn-secondary save-btn" onClick={handleExportAttendance} disabled={exportingCsv || attendanceCount === 0 || (attendanceCount ?? -1) < 0} style={{ marginTop: '20px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}>
+            {exportingCsv ? (
+              <div className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} />
+            ) : (
+              <>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+                </svg>
+                Download CSV Report
               </>
             )}
           </button>
