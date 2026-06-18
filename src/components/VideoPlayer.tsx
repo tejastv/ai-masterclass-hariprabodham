@@ -9,18 +9,33 @@ interface VideoPlayerProps {
 const VideoPlayer: React.FC<VideoPlayerProps> = ({ isLive, streamUrl }) => {
   // Extract video ID from URL or handle raw iframe code
   const getEmbedUrl = (url: string): string => {
+    // Helper to append parameters safely
+    const appendVimeoParams = (vimeoUrl: string) => {
+      // dnt=1 prevents Vimeo from relying on third-party tracking cookies, fixing mobile iframe blocks
+      return vimeoUrl.includes('?') ? `${vimeoUrl}&dnt=1&app_id=122963` : `${vimeoUrl}?dnt=1&app_id=122963`;
+    };
+
     // If the admin pastes the raw <iframe> code, extract the src URL
     if (url.includes('<iframe') && url.includes('src=')) {
       const srcMatch = url.match(/src="([^"]+)"/);
-      if (srcMatch) return srcMatch[1];
+      if (srcMatch) {
+        const src = srcMatch[1];
+        return src.includes('vimeo.com') ? appendVimeoParams(src) : src;
+      }
     }
 
     // Handle Vimeo Event URLs
     const vimeoEventMatch = url.match(/vimeo\.com\/event\/(\d+)/);
     if (vimeoEventMatch) {
-      // If they pasted the /embed link directly, use it. Otherwise, add /embed/interaction
-      if (url.includes('/embed')) return url;
-      return `https://vimeo.com/event/${vimeoEventMatch[1]}/embed/interaction`;
+      const eventUrl = url.includes('/embed') ? url : `https://vimeo.com/event/${vimeoEventMatch[1]}/embed/interaction`;
+      return appendVimeoParams(eventUrl);
+    }
+
+    // Handle standard Vimeo Video URLs
+    const vimeoVideoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+    if (vimeoVideoMatch && !url.includes('/event/')) {
+      const videoUrl = `https://player.vimeo.com/video/${vimeoVideoMatch[1]}`;
+      return appendVimeoParams(videoUrl);
     }
 
     // Handles YouTube URLs (youtu.be/ID, youtube.com/watch?v=ID, etc.)
