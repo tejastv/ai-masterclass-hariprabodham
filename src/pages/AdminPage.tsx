@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { doc, getDoc, setDoc, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, setDoc, writeBatch, collection, getCountFromServer } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { useSessionGuard } from '../hooks/useSessionGuard';
@@ -37,10 +37,15 @@ const AdminPage: React.FC = () => {
     2: { streamUrl: '', message: '' },
     3: { streamUrl: '', message: '' },
   });
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [savingStream, setSavingStream] = useState(false);
+  const [savedStream, setSavedStream] = useState(false);
+  const [savingMessage, setSavingMessage] = useState(false);
+  const [savedMessage, setSavedMessage] = useState(false);
   const [statusLoading, setStatusLoading] = useState(true);
   const [toggleSaving, setToggleSaving] = useState(false);
+
+  // Participant stats
+  const [participantCount, setParticipantCount] = useState<number | null>(null);
 
   // Load current seminar status from Firestore once on mount
   useEffect(() => {
@@ -73,7 +78,24 @@ const AdminPage: React.FC = () => {
         setStatusLoading(false);
       }
     };
+
+    const loadParticipantCount = async () => {
+      try {
+        const coll = collection(db, 'registeredUsers');
+        const snapshot = await getCountFromServer(coll);
+        setParticipantCount(snapshot.data().count);
+      } catch (err: any) {
+        console.error('[Admin] Failed to load participant count:', err);
+        if (err.code === 'permission-denied') {
+          setParticipantCount(-1); // -1 indicates permission denied
+        } else {
+          setParticipantCount(-2); // -2 indicates other error
+        }
+      }
+    };
+
     loadStatus();
+    loadParticipantCount();
   }, []);
 
   // Single add participant
@@ -133,49 +155,42 @@ const AdminPage: React.FC = () => {
     }
   };
 
-  const handleSaveStatus = async () => {
-    setSaving(true);
-    setSaved(false);
+  const handleSaveStream = async () => {
+    setSavingStream(true);
+    setSavedStream(false);
+    await saveStatusPayload();
+    setSavingStream(false);
+    setSavedStream(true);
+    setTimeout(() => setSavedStream(false), 3000);
+  };
 
+  const handleSaveMessage = async () => {
+    setSavingMessage(true);
+    setSavedMessage(false);
+    await saveStatusPayload();
+    setSavingMessage(false);
+    setSavedMessage(true);
+    setTimeout(() => setSavedMessage(false), 3000);
+  };
+
+  const saveStatusPayload = async () => {
     const payload = {
       isLive,
-      currentSession,
+      currentSession: dbLiveSession,
       sessions,
       updatedAt: new Date().toISOString(),
       updatedBy: user?.email,
     };
 
-    console.log('[Admin] Attempting to write seminar/status:', payload);
-    console.log('[Admin] Current user email:', user?.email);
-    console.log('[Admin] User UID:', user?.uid);
-
     try {
       await setDoc(doc(db, 'seminar', 'status'), payload);
-      console.log('[Admin] ✅ seminar/status saved successfully');
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
     } catch (err: unknown) {
       const error = err as { code?: string; message?: string };
-      console.error('[Admin] ❌ Failed to save seminar/status');
-      console.error('[Admin] Error code:', error.code);
-      console.error('[Admin] Error message:', error.message);
-
+      console.error('[Admin] ❌ Failed to save seminar/status:', error.message);
       if (error.code === 'permission-denied') {
-        alert(
-          '❌ Permission Denied\n\n' +
-          'Your account does not have write access to Firestore.\n\n' +
-          'Fix: Go to Firebase Console → Firestore → Rules and add:\n\n' +
-          'match /seminar/{doc} {\n' +
-          '  allow read: if request.auth != null;\n' +
-          '  allow write: if request.auth != null\n' +
-          '    && exists(/databases/$(database)/documents/admins/$(request.auth.token.email));\n' +
-          '}'
-        );
-      } else {
-        alert(`Failed to save: ${error.message || 'Unknown error'}`);
+        alert('❌ Permission Denied');
       }
     }
-    setSaving(false);
   };
 
   const handleAddUser = async () => {
@@ -388,6 +403,18 @@ const AdminPage: React.FC = () => {
             Seminar <span className="gradient-text">Control Centre</span>
           </h1>
           <p className="admin-sub">Manage live sessions and participant access</p>
+          
+          <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'center' }}>
+            <div className="admin-badge" style={{ padding: '10px 20px', fontSize: '0.95rem', background: 'var(--bg-glass)', border: '1px solid var(--border-subtle)', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{ marginRight: '8px', color: 'var(--accent-1)' }}>
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zm14 10v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+              <span style={{ color: 'var(--text-muted)' }}>Registered Participants: </span>
+              <strong style={{ color: participantCount && participantCount < 0 ? 'var(--error-text, #ff6b6b)' : 'var(--text-primary)', marginLeft: '6px', fontSize: '1.05rem' }}>
+                {participantCount === -1 ? 'Permission Denied (Update Rules)' : participantCount === -2 ? 'Error loading' : participantCount !== null ? participantCount.toLocaleString() : '...'}
+              </strong>
+            </div>
+          </div>
         </div>
 
         {/* ── Broadcast Control ── */}
@@ -450,15 +477,10 @@ const AdminPage: React.FC = () => {
             <span className="form-hint">Paste any Vimeo link, YouTube link, or raw embed code. The player is auto-generated.</span>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Broadcast Message <span className="optional">(optional)</span></label>
-            <input type="text" className="form-input" placeholder="e.g. Session starting in 5 minutes!" value={sessions[currentSession]?.message ?? ''} onChange={(e) => setSessions({...sessions, [currentSession]: {...sessions[currentSession], message: e.target.value}})} />
-          </div>
-
-          <button className={`btn-primary save-btn ${saved ? 'save-btn--saved' : ''}`} onClick={handleSaveStatus} disabled={saving}>
-            {saving ? (
+          <button className={`btn-primary save-btn ${savedStream ? 'save-btn--saved' : ''}`} onClick={handleSaveStream} disabled={savingStream} style={{ marginBottom: '24px' }}>
+            {savingStream ? (
               <div className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} />
-            ) : saved ? (
+            ) : savedStream ? (
               <>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
                 Saved!
@@ -470,7 +492,32 @@ const AdminPage: React.FC = () => {
                   <polyline points="17 21 17 13 7 13 7 21" stroke="currentColor" strokeWidth="2"/>
                   <polyline points="7 3 7 8 15 8" stroke="currentColor" strokeWidth="2"/>
                 </svg>
-                Push Live Status
+                Save
+              </>
+            )}
+          </button>
+
+          <hr style={{ border: 'none', borderTop: '1px solid var(--border-subtle)', margin: '0 0 24px 0' }} />
+
+          <div className="form-group">
+            <label className="form-label">Broadcast Message <span className="optional">(optional)</span></label>
+            <input type="text" className="form-input" placeholder="e.g. Session starting in 5 minutes!" value={sessions[currentSession]?.message ?? ''} onChange={(e) => setSessions({...sessions, [currentSession]: {...sessions[currentSession], message: e.target.value}})} />
+          </div>
+
+          <button className={`btn-primary save-btn ${savedMessage ? 'save-btn--saved' : ''}`} onClick={handleSaveMessage} disabled={savingMessage}>
+            {savingMessage ? (
+              <div className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} />
+            ) : savedMessage ? (
+              <>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                Saved!
+              </>
+            ) : (
+              <>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
+                </svg>
+                Broadcast Message
               </>
             )}
           </button>
