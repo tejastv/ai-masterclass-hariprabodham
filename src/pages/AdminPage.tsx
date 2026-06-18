@@ -423,9 +423,9 @@ const AdminPage: React.FC = () => {
           </div>
 
           <div className="form-group">
-            <label className="form-label">YouTube Live URL</label>
-            <input type="text" className="form-input" placeholder="https://www.youtube.com/live/XXXXXXXX or youtu.be/XXXXXXXX" value={streamUrl} onChange={(e) => setStreamUrl(e.target.value)} />
-            <span className="form-hint">Paste any YouTube Live or video URL — the embed is auto-generated</span>
+            <label className="form-label">Live Stream URL or Embed Code</label>
+            <input type="text" className="form-input" placeholder="Paste Vimeo/YouTube link or <iframe> code" value={streamUrl} onChange={(e) => setStreamUrl(e.target.value)} />
+            <span className="form-hint">Paste any Vimeo link, YouTube link, or raw embed code. The player is auto-generated.</span>
           </div>
 
           <div className="form-group">
