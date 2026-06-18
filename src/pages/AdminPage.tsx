@@ -30,6 +30,7 @@ const AdminPage: React.FC = () => {
 
   // Broadcast state
   const [isLive, setIsLive] = useState(false);
+  const [dbLiveSession, setDbLiveSession] = useState(1);
   const [currentSession, setCurrentSession] = useState(1);
   const [sessions, setSessions] = useState<{ [key: number]: { streamUrl: string; message: string } }>({
     1: { streamUrl: '', message: '' },
@@ -50,6 +51,7 @@ const AdminPage: React.FC = () => {
           const data = snap.data();
           setIsLive(data.isLive ?? false);
           const loadedSession = data.currentSession ?? 1;
+          setDbLiveSession(loadedSession);
           setCurrentSession(loadedSession);
           
           if (data.sessions) {
@@ -99,23 +101,30 @@ const AdminPage: React.FC = () => {
 
   // Toggle saves isLive instantly to Firestore on click
   const handleToggleLive = async () => {
-    const newValue = !isLive;
+    const isThisTabLive = isLive && dbLiveSession === currentSession;
+    const newValue = !isThisTabLive; // If it's live, turn it off. If it's off, turn it on.
+    
     setIsLive(newValue);
+    if (newValue) {
+      setDbLiveSession(currentSession); // Update DB tracker to this tab
+    }
     setToggleSaving(true);
+    
     try {
       await setDoc(doc(db, 'seminar', 'status'), {
         isLive: newValue,
-        currentSession,
+        currentSession: newValue ? currentSession : dbLiveSession, // Keep the last session pointer if turning off
         sessions,
         updatedAt: new Date().toISOString(),
         updatedBy: user?.email,
       }, { merge: true });
-      console.log('[Admin] ✅ isLive toggled to:', newValue);
+      console.log('[Admin] ✅ isLive toggled to:', newValue, 'for session:', currentSession);
     } catch (err: unknown) {
       const error = err as { code?: string; message?: string };
       console.error('[Admin] ❌ Toggle save failed:', error.code, error.message);
       // Revert local state if save fails
       setIsLive(!newValue);
+      if (newValue) setDbLiveSession(dbLiveSession);
       if (error.code === 'permission-denied') {
         alert('❌ Permission Denied — Update your Firestore Rules for the seminar collection.');
       }
@@ -403,29 +412,8 @@ const AdminPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="control-row">
-            <div className="control-label-group">
-              <span className="control-label">Session Status</span>
-              <span className="control-desc">
-                {toggleSaving
-                  ? 'Saving...'
-                  : isLive
-                  ? '🔴 Session is LIVE — participants can see the stream'
-                  : '⚫ Session is offline'}
-              </span>
-            </div>
-            <button
-              className={`toggle-btn ${isLive ? 'toggle-btn--live' : ''} ${toggleSaving ? 'toggle-btn--saving' : ''}`}
-              onClick={handleToggleLive}
-              disabled={toggleSaving}
-              title={isLive ? 'Click to go offline' : 'Click to go live'}
-            >
-              <span className="toggle-knob" />
-            </button>
-          </div>
-
           <div className="form-group">
-            <label className="form-label">Current Session</label>
+            <label className="form-label">Select Session to Manage</label>
             <div className="session-selector">
               {[1, 2, 3].map((n) => (
                 <button key={n} className={`session-btn ${currentSession === n ? 'session-btn--active' : ''}`} onClick={() => setCurrentSession(n)}>
@@ -433,6 +421,27 @@ const AdminPage: React.FC = () => {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="control-row">
+            <div className="control-label-group">
+              <span className="control-label">Broadcast This Session</span>
+              <span className="control-desc">
+                {toggleSaving
+                  ? 'Saving...'
+                  : (isLive && dbLiveSession === currentSession)
+                  ? '🔴 LIVE — This session is currently broadcasting'
+                  : '⚫ Offline — Click toggle to go live'}
+              </span>
+            </div>
+            <button
+              className={`toggle-btn ${(isLive && dbLiveSession === currentSession) ? 'toggle-btn--live' : ''} ${toggleSaving ? 'toggle-btn--saving' : ''}`}
+              onClick={handleToggleLive}
+              disabled={toggleSaving}
+              title={(isLive && dbLiveSession === currentSession) ? 'Click to end broadcast' : 'Click to go live'}
+            >
+              <span className="toggle-knob" />
+            </button>
           </div>
 
           <div className="form-group">
