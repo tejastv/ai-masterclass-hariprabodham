@@ -25,17 +25,36 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ isLive, streamUrl }) => {
     }
 
     // Handle Vimeo Event URLs
-    const vimeoEventMatch = url.match(/vimeo\.com\/event\/(\d+)/);
-    if (vimeoEventMatch) {
-      const eventUrl = url.includes('/embed') ? url : `https://vimeo.com/event/${vimeoEventMatch[1]}/embed/interaction`;
-      return appendVimeoParams(eventUrl);
+    if (url.includes('vimeo.com/event/')) {
+      const vimeoEventMatch = url.match(/vimeo\.com\/event\/([^/?]+)/);
+      if (vimeoEventMatch) {
+        // Drop /interaction as it forces cookies and login on mobile Safari
+        const eventUrl = `https://vimeo.com/event/${vimeoEventMatch[1]}/embed`;
+        return appendVimeoParams(eventUrl);
+      }
     }
 
-    // Handle standard Vimeo Video URLs
-    const vimeoVideoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
-    if (vimeoVideoMatch && !url.includes('/event/')) {
-      const videoUrl = `https://player.vimeo.com/video/${vimeoVideoMatch[1]}`;
-      return appendVimeoParams(videoUrl);
+    // Handle standard Vimeo Video URLs (preserving private hashes like vimeo.com/12345/abcdef or ?h=abcdef)
+    if (url.includes('vimeo.com/') && !url.includes('/event/')) {
+      // Check if it's already a player.vimeo.com URL
+      if (url.includes('player.vimeo.com/video/')) {
+        return appendVimeoParams(url);
+      }
+      
+      // Match ID and optional private hash (e.g., 12345/abcdef)
+      const vimeoVideoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/([a-zA-Z0-9]+))?/);
+      if (vimeoVideoMatch) {
+        const videoId = vimeoVideoMatch[1];
+        const hashPath = vimeoVideoMatch[2] ? `?h=${vimeoVideoMatch[2]}` : '';
+        
+        // Also preserve any query parameters like ?h=... if passed that way
+        const queryParams = url.includes('?') ? url.substring(url.indexOf('?')) : '';
+        // Prioritize URL query params if they exist, otherwise use the path hash
+        const finalQuery = queryParams.includes('h=') ? queryParams : (hashPath || '');
+        
+        const videoUrl = `https://player.vimeo.com/video/${videoId}${finalQuery}`;
+        return appendVimeoParams(videoUrl);
+      }
     }
 
     // Handles YouTube URLs (youtu.be/ID, youtube.com/watch?v=ID, etc.)
