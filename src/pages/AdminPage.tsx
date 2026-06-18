@@ -30,9 +30,12 @@ const AdminPage: React.FC = () => {
 
   // Broadcast state
   const [isLive, setIsLive] = useState(false);
-  const [streamUrl, setStreamUrl] = useState('');
   const [currentSession, setCurrentSession] = useState(1);
-  const [message, setMessage] = useState('');
+  const [sessions, setSessions] = useState<{ [key: number]: { streamUrl: string; message: string } }>({
+    1: { streamUrl: '', message: '' },
+    2: { streamUrl: '', message: '' },
+    3: { streamUrl: '', message: '' },
+  });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [statusLoading, setStatusLoading] = useState(true);
@@ -46,9 +49,21 @@ const AdminPage: React.FC = () => {
         if (snap.exists()) {
           const data = snap.data();
           setIsLive(data.isLive ?? false);
-          setStreamUrl(data.streamUrl ?? '');
-          setCurrentSession(data.currentSession ?? 1);
-          setMessage(data.message ?? '');
+          const loadedSession = data.currentSession ?? 1;
+          setCurrentSession(loadedSession);
+          
+          if (data.sessions) {
+            setSessions(data.sessions);
+          } else {
+            // Backward compatibility migration
+            setSessions(prev => ({
+              ...prev,
+              [loadedSession]: {
+                streamUrl: data.streamUrl ?? '',
+                message: data.message ?? ''
+              }
+            }));
+          }
         }
       } catch (err) {
         console.error('[Admin] Failed to load seminar status:', err);
@@ -90,9 +105,8 @@ const AdminPage: React.FC = () => {
     try {
       await setDoc(doc(db, 'seminar', 'status'), {
         isLive: newValue,
-        streamUrl,
         currentSession,
-        message,
+        sessions,
         updatedAt: new Date().toISOString(),
         updatedBy: user?.email,
       }, { merge: true });
@@ -116,9 +130,8 @@ const AdminPage: React.FC = () => {
 
     const payload = {
       isLive,
-      streamUrl,
       currentSession,
-      message,
+      sessions,
       updatedAt: new Date().toISOString(),
       updatedBy: user?.email,
     };
@@ -424,13 +437,13 @@ const AdminPage: React.FC = () => {
 
           <div className="form-group">
             <label className="form-label">Live Stream URL or Embed Code</label>
-            <input type="text" className="form-input" placeholder="Paste Vimeo/YouTube link or <iframe> code" value={streamUrl} onChange={(e) => setStreamUrl(e.target.value)} />
+            <input type="text" className="form-input" placeholder="Paste Vimeo/YouTube link or <iframe> code" value={sessions[currentSession]?.streamUrl ?? ''} onChange={(e) => setSessions({...sessions, [currentSession]: {...sessions[currentSession], streamUrl: e.target.value}})} />
             <span className="form-hint">Paste any Vimeo link, YouTube link, or raw embed code. The player is auto-generated.</span>
           </div>
 
           <div className="form-group">
             <label className="form-label">Broadcast Message <span className="optional">(optional)</span></label>
-            <input type="text" className="form-input" placeholder="e.g. Session starting in 5 minutes!" value={message} onChange={(e) => setMessage(e.target.value)} />
+            <input type="text" className="form-input" placeholder="e.g. Session starting in 5 minutes!" value={sessions[currentSession]?.message ?? ''} onChange={(e) => setSessions({...sessions, [currentSession]: {...sessions[currentSession], message: e.target.value}})} />
           </div>
 
           <button className={`btn-primary save-btn ${saved ? 'save-btn--saved' : ''}`} onClick={handleSaveStatus} disabled={saving}>

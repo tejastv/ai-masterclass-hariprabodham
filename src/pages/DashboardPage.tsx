@@ -67,9 +67,16 @@ const DashboardPage: React.FC = () => {
       (snap) => {
         console.log('[Dashboard] seminar/status snapshot received, exists:', snap.exists());
         if (snap.exists()) {
-          const data = snap.data() as SeminarStatus;
-          console.log('[Dashboard] seminar status:', data);
-          setSeminar(data);
+          const data = snap.data();
+          const loadedSession = data.currentSession ?? 1;
+          const activeSessionData = data.sessions ? data.sessions[loadedSession] : null;
+          
+          setSeminar({
+            isLive: data.isLive ?? false,
+            currentSession: loadedSession,
+            streamUrl: activeSessionData?.streamUrl ?? data.streamUrl ?? '',
+            message: activeSessionData?.message ?? data.message ?? '',
+          });
         }
       },
       (err) => {
