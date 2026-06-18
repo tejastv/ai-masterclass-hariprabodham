@@ -26,10 +26,15 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ isLive, streamUrl }) => {
 
     // Handle Vimeo Event URLs
     if (url.includes('vimeo.com/event/')) {
-      const vimeoEventMatch = url.match(/vimeo\.com\/event\/([^/?]+)/);
+      // Match ID and optional private hash (e.g., 12345/abcdef)
+      const vimeoEventMatch = url.match(/vimeo\.com\/event\/(\d+)(?:\/([a-zA-Z0-9]+))?/);
       if (vimeoEventMatch) {
-        // Drop /interaction as it forces cookies and login on mobile Safari
-        const eventUrl = `https://vimeo.com/event/${vimeoEventMatch[1]}/embed`;
+        const eventId = vimeoEventMatch[1];
+        const hashPath = vimeoEventMatch[2] ? `/${vimeoEventMatch[2]}` : '';
+        // Also preserve any query parameters like ?h=...
+        const queryParams = url.includes('?') ? url.substring(url.indexOf('?')) : '';
+        // Build the embed URL preserving the hash, omitting /interaction
+        const eventUrl = `https://vimeo.com/event/${eventId}${hashPath}/embed${queryParams}`;
         return appendVimeoParams(eventUrl);
       }
     }
@@ -127,8 +132,7 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ isLive, streamUrl }) => {
         <iframe
           src={embedUrl}
           title="Hariprabodham AI Training - Live Session"
-          allow="autoplay; fullscreen; picture-in-picture; encrypted-media; web-share"
-          referrerPolicy="strict-origin-when-cross-origin"
+          allow="autoplay; fullscreen; picture-in-picture; encrypted-media; web-share; storage-access"
           allowFullScreen
           className="video-iframe"
         />
